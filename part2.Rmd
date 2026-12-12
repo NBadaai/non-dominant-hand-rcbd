@@ -1,0 +1,159 @@
+---
+title: "Does Shape Affect Non-Dominant Hand Performance?"
+subtitle: "A randomized complete block experiment"
+date: "2026-04-17"
+output:
+  html_document:
+    toc: true
+    toc_depth: 2
+    code_folding: show
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+alpha <- 0.05
+```
+
+## Design and data
+
+Four students placed dots inside three shapes using their non-dominant hands. Each student completed every shape once. We randomized the order of the three trials within each student and used students as blocks to account for differences in baseline performance.
+
+The outcome is the number of dots inside each shape. The trial number records the order within a student. It does not establish the order in which different students completed the activity.
+
+```{r inputs}
+dat <- read.csv("data/dot-counts.csv", stringsAsFactors = FALSE)
+shape_levels <- c("Circle", "Square", "Rotated square")
+dat$shape <- factor(dat$shape, levels = shape_levels)
+dat$student <- factor(dat$student)
+dat <- dat[order(dat$student, dat$trial), ]
+rownames(dat) <- NULL
+
+stopifnot(
+  nrow(dat) == 12L, !anyNA(dat), nlevels(dat$student) == 4L,
+  all(table(dat$student, dat$shape) == 1L),
+  all(table(dat$student, factor(dat$trial, levels = 1:3)) == 1L),
+  all(dat$trial %in% 1:3), all(dat$dots >= 0 & dat$dots == floor(dat$dots))
+)
+knitr::kable(dat, col.names = c("Student", "Trial", "Shape", "Dots"))
+```
+
+### Treatment means
+
+```{r means}
+shape_means <- tapply(dat$dots, dat$shape, mean)
+student_means <- tapply(dat$dots, dat$student, mean)
+knitr::kable(data.frame(
+  Shape = shape_levels,
+  Mean = as.numeric(shape_means)
+), digits = 2)
+```
+
+The shape means span `r sprintf("%.2f", diff(range(shape_means)))` dots. The student means span `r sprintf("%.2f", diff(range(student_means)))` dots.
+
+```{r shape-boxplot}
+boxplot(dots ~ shape, data = dat, xlab = "Shape", ylab = "Dots inside the shape")
+```
+
+## Analysis of variance
+
+The null hypothesis states that the three population mean dot counts are equal. The alternative is that at least one differs. The additive model includes one term for shape and another for student.
+
+```{r anova}
+model <- aov(dots ~ shape + student, data = dat)
+summary(model)
+tab <- anova(model)
+mse <- deviance(model) / df.residual(model)
+df_error <- df.residual(model)
+blocks <- nlevels(dat$student)
+```
+
+The shape test gives *F*(2, 6) = `r sprintf("%.3f", tab["shape", "F value"])` and *p* = `r sprintf("%.4f", tab["shape", "Pr(>F)"])`. At the 5% level, the experiment provides insufficient evidence of a difference among the shape means. Student means varied significantly after accounting for shape (*p* = `r sprintf("%.4f", tab["student", "Pr(>F)"])`).
+
+## Model diagnostics
+
+### Residual distribution
+
+```{r normality}
+qqnorm(residuals(model))
+qqline(residuals(model), col = "red")
+```
+
+A normal Q–Q plot helps identify departures from normality. Only six residual degrees of freedom are available, so the plot has limited ability to reveal departures in the tails.
+
+### Variance across fitted values
+
+```{r variance}
+plot(fitted(model), residuals(model),
+     xlab = "Fitted values", ylab = "Residuals",
+     main = "Residuals vs fitted values")
+abline(h = 0, col = "red")
+```
+
+The residuals show no clear funnel pattern. The small sample limits how precisely we can assess constant variance.
+
+### Trial order within students
+
+```{r trial-order}
+# Rows within a student are sorted using the worksheet's randomized trial order.
+# Each column follows one student. No line connects two different students.
+by_trial <- matrix(residuals(model), nrow = 3L, ncol = blocks)
+matplot(1:3, by_trial, type = "b", xaxt = "n",
+        ylim = range(by_trial) + c(-0.15, 0.22 * diff(range(by_trial))),
+        pch = seq_len(blocks), lty = seq_len(blocks), col = seq_len(blocks),
+        xlab = "Trial within student", ylab = "Residuals",
+        main = "Residuals by trial order")
+axis(1, at = 1:3)
+abline(h = 0, col = "grey60")
+legend("top", legend = paste("Student", levels(dat$student)),
+       col = seq_len(blocks), pch = seq_len(blocks), lty = seq_len(blocks),
+       horiz = TRUE, cex = 0.70, bty = "n")
+```
+
+The order check looks for a shared pattern of practice or fatigue across the three trials. A residual plot cannot establish independence. The randomization and the way the trials were conducted also matter.
+
+## Planned contrasts
+
+We compare the circle with the average of the two squares, then compare the two orientations of the square. The weights follow the order Circle, Square, Rotated square.
+
+For a contrast with weights $c_i$, its standard error in this balanced design is $\sqrt{\mathrm{MSE}\sum_i c_i^2 / b}$, where $b$ is the number of students. We compute the intervals from the fitted model using the unrounded residual mean square.
+
+```{r planned-contrasts}
+contrast_table <- function(weights, labels, family_size = 1L) {
+  stopifnot(ncol(weights) == length(shape_means),
+            all(rowSums(weights) == 0), length(labels) == nrow(weights))
+  estimate <- drop(weights %*% as.numeric(shape_means))
+  se <- sqrt(mse * rowSums(weights^2) / blocks)
+  critical <- qt(1 - alpha / (2 * family_size), df_error)
+  data.frame(Comparison = labels, Estimate = estimate, SE = se,
+             Lower = estimate - critical * se,
+             Upper = estimate + critical * se, row.names = NULL)
+}
+
+planned <- rbind(c(1, -0.5, -0.5), c(0, 1, -1))
+contrasts_out <- contrast_table(
+  planned,
+  c("Circle minus the average of both squares", "Square minus rotated square")
+)
+contrasts_out$t <- contrasts_out$Estimate / contrasts_out$SE
+contrasts_out$p <- 2 * pt(-abs(contrasts_out$t), df_error)
+knitr::kable(contrasts_out, digits = c(0, 3, 3, 2, 2, 3, 4),
+             caption = "Planned contrasts with individual 95% confidence intervals")
+```
+
+Both individual 95% intervals include zero. The estimates are small relative to their standard errors.
+
+## Bonferroni pairwise intervals
+
+We also examine all three pairwise differences. Dividing the two-sided significance level across three comparisons controls the family-wise error rate at 5%.
+
+```{r bonferroni}
+ij <- combn(seq_along(shape_levels), 2L)
+basis <- diag(length(shape_levels))
+weights <- basis[ij[1, ], , drop = FALSE] - basis[ij[2, ], , drop = FALSE]
+pair_labels <- paste(shape_levels[ij[1, ]], "minus", shape_levels[ij[2, ]])
+pair_results <- contrast_table(weights, pair_labels, family_size = ncol(ij))
+knitr::kable(pair_results, digits = 3,
+             caption = "Bonferroni intervals with 95% family-wise coverage")
+```
+
+All three adjusted intervals include zero. With only four students, the intervals allow differences of several dots in either direction. The study cannot establish that the shapes are equivalent. One observation per student and shape also prevents separate estimation of a student-by-shape interaction and random error.
