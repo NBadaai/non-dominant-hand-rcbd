@@ -8,7 +8,7 @@ Four students used their non-dominant hands to place dots inside a circle, a squ
 
 We used a **randomized complete block design (RCBD)** to compare shapes within each student. After accounting for differences among students, we found no statistically significant evidence that shape affected the mean dot count.
 
-[View the data](data/dot-counts.csv) · [Read the R Markdown analysis](part2.Rmd) · [Run the analysis](#run-the-analysis)
+[View the data](data/dot-counts.csv) · [Read the R Markdown analysis](RCBD.Rmd) · [Run the analysis](#run-the-analysis)
 
 ## Experimental design
 
@@ -57,7 +57,7 @@ Each student completed each shape only once, so the analysis cannot separate a s
 
 ## Run the analysis
 
-Download the repository and keep the `data` folder beside `part2.Rmd`. The analysis uses base R for the statistics, with R Markdown and knitr for the report.
+Download the repository and keep the `data` folder beside `RCBD.Rmd`. The analysis uses base R for the statistics, with R Markdown and knitr for the report.
 
 1. Open the project folder in RStudio.
 2. Install the reporting packages once in the R console.
@@ -66,10 +66,10 @@ Download the repository and keep the `data` folder beside `part2.Rmd`. The analy
    install.packages(c("rmarkdown", "knitr"))
    ```
 
-3. Open `part2.Rmd` and choose **Knit → Knit to HTML**, or run the following from the repository root.
+3. Open `RCBD.Rmd` and choose **Knit → Knit to HTML**, or run the following from the repository root.
 
    ```r
-   rmarkdown::render("part2.Rmd")
+   rmarkdown::render("RCBD.Rmd")
    ```
 
-4. Open `part2.html` to review the ANOVA, diagnostics, contrasts and adjusted pairwise intervals.
+4. Open `RCBD.html` to review the ANOVA, diagnostics, contrasts and adjusted pairwise intervals.
